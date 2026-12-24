@@ -35,60 +35,56 @@ else()
 endif()
 
 set(DIRECTORY deps/llama.cpp-mainline)
-include(llama.cpp.cmake)
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp.cmake")
+    include(llama.cpp.cmake)
+endif()
 
 # Only CPU variants for lightweight fork
 set(BUILD_VARIANTS cpu cpu-avxonly)
 
-# Go through each build variant
-foreach(BUILD_VARIANT IN LISTS BUILD_VARIANTS)
-    # Determine flags
-    if (BUILD_VARIANT MATCHES avxonly)
-        set(GPT4ALL_ALLOW_NON_AVX OFF)
-    else()
-        set(GPT4ALL_ALLOW_NON_AVX ON)
-    endif()
-    set(GGML_AVX2 ${GPT4ALL_ALLOW_NON_AVX})
-    set(GGML_F16C ${GPT4ALL_ALLOW_NON_AVX})
-    set(GGML_FMA  ${GPT4ALL_ALLOW_NON_AVX})
+# Go through each build variant (only if llama sources exist)
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${DIRECTORY}/src/llama.cpp")
+    foreach(BUILD_VARIANT IN LISTS BUILD_VARIANTS)
+        if (BUILD_VARIANT MATCHES avxonly)
+            set(GPT4ALL_ALLOW_NON_AVX OFF)
+        else()
+            set(GPT4ALL_ALLOW_NON_AVX ON)
+        endif()
+        set(GGML_AVX2 ${GPT4ALL_ALLOW_NON_AVX})
+        set(GGML_F16C ${GPT4ALL_ALLOW_NON_AVX})
+        set(GGML_FMA  ${GPT4ALL_ALLOW_NON_AVX})
 
-    # All GPU backends forced OFF
-    set(GGML_METAL   OFF)
-    set(GGML_KOMPUTE OFF)
-    set(GGML_VULKAN  OFF)
-    set(GGML_CUDA    OFF)
-    set(GGML_ROCM    OFF)
+        set(GGML_METAL   OFF)
+        set(GGML_KOMPUTE OFF)
+        set(GGML_VULKAN  OFF)
+        set(GGML_CUDA    OFF)
+        set(GGML_ROCM    OFF)
 
-    # Include GGML
-    include_ggml(-mainline-${BUILD_VARIANT})
+        if (COMMAND include_ggml)
+            include_ggml(-mainline-${BUILD_VARIANT})
+        endif()
 
-    # Function for preparing individual implementations
-    function(prepare_target TARGET_NAME BASE_LIB)
-        set(TARGET_NAME ${TARGET_NAME}-${BUILD_VARIANT})
-        message(STATUS "Configuring model implementation target ${TARGET_NAME}")
-        # Link to ggml/llama
-        target_link_libraries(${TARGET_NAME}
-            PRIVATE ${BASE_LIB}-${BUILD_VARIANT})
-        # Let it know about its build variant
-        target_compile_definitions(${TARGET_NAME}
-            PRIVATE GGML_BUILD_VARIANT="${BUILD_VARIANT}")
-        # Enable IPO if possible
-        # FIXME: Doesn't work with msvc reliably. See https://github.com/nomic-ai/gpt4all/issues/841
-        # set_property(TARGET ${TARGET_NAME}
-        #              PROPERTY INTERPROCEDURAL_OPTIMIZATION ${IPO_SUPPORTED})
-    endfunction()
+        if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/llamamodel.cpp")
+            function(prepare_target TARGET_NAME BASE_LIB)
+                set(TARGET_NAME ${TARGET_NAME}-${BUILD_VARIANT})
+                message(STATUS "Configuring model implementation target ${TARGET_NAME}")
+                target_link_libraries(${TARGET_NAME} PRIVATE ${BASE_LIB}-${BUILD_VARIANT})
+                target_compile_definitions(${TARGET_NAME} PRIVATE GGML_BUILD_VARIANT="${BUILD_VARIANT}")
+            endfunction()
 
-    # Add llama implementation
-    add_library(llamamodel-mainline-${BUILD_VARIANT} SHARED
-        src/llamamodel.cpp src/llmodel_shared.cpp)
-    gpt4all_add_warning_options(llamamodel-mainline-${BUILD_VARIANT})
-    target_compile_definitions(llamamodel-mainline-${BUILD_VARIANT} PRIVATE
-        LLAMA_VERSIONS=>=3 LLAMA_DATE=999999)
-    target_include_directories(llamamodel-mainline-${BUILD_VARIANT} PRIVATE
-        src include/gpt4all-backend
-    )
-    prepare_target(llamamodel-mainline llama-mainline)
-endforeach()
+            add_library(llamamodel-mainline-${BUILD_VARIANT} SHARED
+                src/llamamodel.cpp src/llmodel_shared.cpp)
+            gpt4all_add_warning_options(llamamodel-mainline-${BUILD_VARIANT})
+            target_compile_definitions(llamamodel-mainline-${BUILD_VARIANT} PRIVATE
+                LLAMA_VERSIONS=>=3 LLAMA_DATE=999999)
+            target_include_directories(llamamodel-mainline-${BUILD_VARIANT} PRIVATE
+                src include/gpt4all-backend)
+            prepare_target(llamamodel-mainline llama-mainline)
+        endif()
+    endforeach()
+else()
+    message(STATUS "llama.cpp sources not found — skipping model implementations")
+endif()
 
 add_library(llmodel
     src/dlhandle.cpp
