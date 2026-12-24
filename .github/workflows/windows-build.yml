@@ -10,17 +10,20 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Checkout this repo (docs only)
+      - name: Checkout repo with submodules
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
 
       - name: Cache CMake and build artifacts
         uses: actions/cache@v4
         with:
           path: |
-            source/gpt4all-backend/build
-            source/gpt4all-backend/deps/llama.cpp-mainline/build
+            gpt4all-backend/build
+            gpt4all-backend/deps/llama.cpp-mainline/build
             ~/AppData/Local/ccache
-          key: ${{ runner.os }}-gpt4old-cpu-${{ hashFiles('source/gpt4all-backend/CMakeLists.txt', 'source/gpt4all-backend/llama.cpp.cmake') }}
+          key: ${{ runner.os }}-gpt4old-cpu-${{ hashFiles('gpt4all-backend/CMakeLists.txt', 'gpt4all-backend/llama.cpp.cmake') }}
           restore-keys: |
             ${{ runner.os }}-gpt4old-cpu-
 
@@ -29,27 +32,12 @@ jobs:
         with:
           max-size: 1G
 
-      - name: Clone upstream gpt4all with submodules
-        run: |
-          git clone --recurse-submodules --depth 1 https://github.com/nomic-ai/gpt4all.git source
-
-      - name: Cleanup unnecessary parts
-        shell: pwsh
-        run: |
-          cd source
-          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue `
-            gpt4all-chat, gpt4all-training, .circleci, .github, `
-            gpt4all-lora-demo.gif, roadmap.md, CONTRIBUTING.md, MAINTAINERS.md
-          Write-Host "Cleanup done. Remaining top-level:"
-          Get-ChildItem
-
       - name: Configure backend (CPU only, optimized)
         shell: pwsh
         run: |
-          cd source/gpt4all-backend
-          if (!(Test-Path build)) { mkdir build }
-          cd build
-          cmake .. -G "Visual Studio 18 2026" -A x64 `
+          if (!(Test-Path gpt4all-backend/build)) { mkdir gpt4all-backend/build }
+          cd gpt4all-backend/build
+          cmake .. -G "Visual Studio 17 2022" -A x64 `
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_C_COMPILER_LAUNCHER=ccache `
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache `
@@ -68,7 +56,7 @@ jobs:
       - name: Build backend
         shell: pwsh
         run: |
-          cd source/gpt4all-backend/build
+          cd gpt4all-backend/build
           cmake --build . --config Release --parallel -- /m
 
       - name: Upload build artifacts
@@ -76,8 +64,8 @@ jobs:
         with:
           name: gpt4old-windows-cpu-dlls
           path: |
-            source/gpt4all-backend/build/**/*.dll
-            source/gpt4all-backend/build/**/*.lib
-            source/gpt4all-backend/build/**/*.exe
+            gpt4all-backend/build/**/*.dll
+            gpt4all-backend/build/**/*.lib
+            gpt4all-backend/build/**/*.exe
           if-no-files-found: warn
           retention-days: 7

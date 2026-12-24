@@ -1,0 +1,4 @@
+[submodule "llama.cpp-mainline"]
+	path = gpt4all-backend/deps/llama.cpp-mainline
+	url = https://github.com/nomic-ai/llama.cpp.git
+	branch = master
