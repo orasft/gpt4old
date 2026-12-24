@@ -59,13 +59,18 @@ jobs:
           cd gpt4all-backend/build
           cmake --build . --config Release --parallel -- /m
 
-      - name: Upload build artifacts
+      - name: Package portable archive
+        shell: pwsh
+        run: |
+          $portable = "portable"
+          New-Item -ItemType Directory -Force -Path $portable | Out-Null
+          Get-ChildItem -Path gpt4all-backend/build -Recurse -Include *.dll,*.lib,*.exe | Copy-Item -Destination $portable -Force
+          Compress-Archive -Path $portable -DestinationPath gpt4old-windows-portable.zip -Force
+          Write-Host "Created gpt4old-windows-portable.zip"
+
+      - name: Upload portable archive
         uses: actions/upload-artifact@v4
         with:
-          name: gpt4old-windows-cpu-dlls
-          path: |
-            gpt4all-backend/build/**/*.dll
-            gpt4all-backend/build/**/*.lib
-            gpt4all-backend/build/**/*.exe
-          if-no-files-found: warn
-          retention-days: 7
+          name: gpt4old-windows-portable
+          path: gpt4old-windows-portable.zip
+          retention-days: 14
