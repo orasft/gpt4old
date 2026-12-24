@@ -13,10 +13,25 @@ jobs:
       - name: Checkout this repo (docs only)
         uses: actions/checkout@v4
 
+      - name: Cache CMake and build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            source/gpt4all-backend/build
+            source/gpt4all-backend/deps/llama.cpp-mainline/build
+            ~/AppData/Local/ccache
+          key: ${{ runner.os }}-gpt4old-cpu-${{ hashFiles('source/gpt4all-backend/CMakeLists.txt', 'source/gpt4all-backend/llama.cpp.cmake') }}
+          restore-keys: |
+            ${{ runner.os }}-gpt4old-cpu-
+
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          max-size: 1G
+
       - name: Clone original gpt4all with submodules
         run: |
           git clone --recurse-submodules --depth 1 https://github.com/orasft/gpt4all.git source
-          cd source
 
       - name: Cleanup unnecessary parts
         shell: pwsh
@@ -28,24 +43,33 @@ jobs:
           Write-Host "Cleanup done. Remaining top-level:"
           Get-ChildItem
 
-      - name: Configure backend (CPU only)
+      - name: Configure backend (CPU only, optimized)
         shell: pwsh
         run: |
           cd source/gpt4all-backend
-          mkdir build
+          if (!(Test-Path build)) { mkdir build }
           cd build
           cmake .. -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache `
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache `
             -DLLMODEL_CUDA=OFF `
             -DLLMODEL_VULKAN=OFF `
             -DLLMODEL_KOMPUTE=OFF `
             -DLLMODEL_ROCM=OFF `
-            -DCMAKE_BUILD_TYPE=Release
+            -DGGML_NATIVE=ON `
+            -DGGML_AVX2=ON `
+            -DGGML_FMA=ON `
+            -DGGML_F16C=ON `
+            -DGGML_OPENMP=ON `
+            -DBUILD_SHARED_LIBS=ON `
+            -DCMAKE_WINDOWS_EXPORT_ALL_SYMBOLS=ON
 
       - name: Build backend
         shell: pwsh
         run: |
           cd source/gpt4all-backend/build
-          cmake --build . --config Release --parallel
+          cmake --build . --config Release --parallel -- /m
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -56,3 +80,4 @@ jobs:
             source/gpt4all-backend/build/**/*.lib
             source/gpt4all-backend/build/**/*.exe
           if-no-files-found: warn
+          retention-days: 7
