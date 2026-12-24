@@ -13,11 +13,18 @@ jobs:
     runs-on: windows-2022
 
     steps:
-      - name: Checkout repo with submodules
+      - name: Checkout repo
         uses: actions/checkout@v4
         with:
-          submodules: recursive
           fetch-depth: 1
+
+      - name: Ensure llama.cpp is present
+        shell: pwsh
+        run: |
+          if (!(Test-Path "gpt4all-backend/deps/llama.cpp-mainline")) {
+            New-Item -ItemType Directory -Force -Path "gpt4all-backend/deps" | Out-Null
+            git clone --depth 1 https://github.com/ggerganov/llama.cpp.git gpt4all-backend/deps/llama.cpp-mainline
+          }
 
       - name: Setup MSVC
         uses: microsoft/setup-msbuild@v2
@@ -27,7 +34,7 @@ jobs:
         with:
           path: |
             gpt4all-backend/build
-            gpt4all-backend/deps/llama.cpp-mainline/build
+            gpt4all-backend/deps/llama.cpp-mainline
             ~/AppData/Local/ccache
           key: ${{ runner.os }}-gpt4old-cpu-${{ hashFiles('gpt4all-backend/CMakeLists.txt', 'gpt4all-backend/llama.cpp.cmake') }}
           restore-keys: |
