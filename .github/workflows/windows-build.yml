@@ -5,6 +5,9 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -68,9 +71,24 @@ jobs:
           Compress-Archive -Path $portable -DestinationPath gpt4old-windows-portable.zip -Force
           Write-Host "Created gpt4old-windows-portable.zip"
 
-      - name: Upload portable archive
+      - name: Upload portable archive as artifact
         uses: actions/upload-artifact@v4
         with:
           name: gpt4old-windows-portable
           path: gpt4old-windows-portable.zip
           retention-days: 14
+
+      - name: Create GitHub Release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-portable-${{ github.run_number }}
+          name: gpt4old Windows Portable ${{ github.run_number }}
+          body: |
+            Автоматический релиз портативной сборки gpt4old (CPU-only) для Windows.
+            Архив содержит собранные DLL/lib/exe бэкенда.
+          files: gpt4old-windows-portable.zip
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
