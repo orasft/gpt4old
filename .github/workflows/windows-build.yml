@@ -29,9 +29,9 @@ jobs:
         with:
           max-size: 1G
 
-      - name: Clone original gpt4all with submodules
+      - name: Clone upstream gpt4all with submodules
         run: |
-          git clone --recurse-submodules --depth 1 https://github.com/orasft/gpt4all.git source
+          git clone --recurse-submodules --depth 1 https://github.com/nomic-ai/gpt4all.git source
 
       - name: Cleanup unnecessary parts
         shell: pwsh
@@ -49,7 +49,7 @@ jobs:
           cd source/gpt4all-backend
           if (!(Test-Path build)) { mkdir build }
           cd build
-          cmake .. -G "Visual Studio 17 2022" -A x64 `
+          cmake .. -G "Visual Studio 18 2026" -A x64 `
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_C_COMPILER_LAUNCHER=ccache `
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache `
