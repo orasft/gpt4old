@@ -5,28 +5,44 @@ include(../common/common.cmake)
 set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-if (APPLE)
-    option(BUILD_UNIVERSAL "Build a Universal binary on macOS" ON)
-else()
-    option(LLMODEL_KOMPUTE "llmodel: use Kompute"              OFF)
-    option(LLMODEL_VULKAN  "llmodel: use Vulkan"               OFF)
-    option(LLMODEL_CUDA    "llmodel: use CUDA"                 OFF)
-    option(LLMODEL_ROCM    "llmodel: use ROCm"                 OFF)
-endif()
+# CPU-only fork: all GPU backends disabled by default
+option(LLMODEL_KOMPUTE "llmodel: use Kompute" OFF)
+option(LLMODEL_VULKAN  "llmodel: use Vulkan"  OFF)
+option(LLMODEL_CUDA    "llmodel: use CUDA"    OFF)
+option(LLMODEL_ROCM    "llmodel: use ROCm"    OFF)
 
-# ... (full original content simplified for CPU-only defaults)
-# Note: full file content from original with GPU options defaulted OFF for lightweight fork
-project(llmodel VERSION 0.5.0 LANGUAGES CXX C)
+# Include the binary directory for the generated header file
+include_directories("${CMAKE_CURRENT_BINARY_DIR}")
+
+set(LLMODEL_VERSION_MAJOR 0)
+set(LLMODEL_VERSION_MINOR 5)
+set(LLMODEL_VERSION_PATCH 0)
+set(LLMODEL_VERSION "${LLMODEL_VERSION_MAJOR}.${LLMODEL_VERSION_MINOR}.${LLMODEL_VERSION_PATCH}")
+project(llmodel VERSION ${LLMODEL_VERSION} LANGUAGES CXX C)
+
 set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
 set(BUILD_SHARED_LIBS ON)
+
+# Check for IPO support
+include(CheckIPOSupported)
+check_ipo_supported(RESULT IPO_SUPPORTED OUTPUT IPO_ERROR)
+if (NOT IPO_SUPPORTED)
+    message(WARNING "Interprocedural optimization is not supported by your toolchain! This will lead to bigger file sizes and worse performance: ${IPO_ERROR}")
+else()
+    message(STATUS "Interprocedural optimization support detected")
+endif()
 
 set(DIRECTORY deps/llama.cpp-mainline)
 include(llama.cpp.cmake)
 
-# Simplified variants: only CPU
+# Only CPU variants for lightweight fork
 set(BUILD_VARIANTS cpu cpu-avxonly)
 
+# Go through each build variant
 foreach(BUILD_VARIANT IN LISTS BUILD_VARIANTS)
+    # Determine flags
     if (BUILD_VARIANT MATCHES avxonly)
         set(GPT4ALL_ALLOW_NON_AVX OFF)
     else()
@@ -35,21 +51,43 @@ foreach(BUILD_VARIANT IN LISTS BUILD_VARIANTS)
     set(GGML_AVX2 ${GPT4ALL_ALLOW_NON_AVX})
     set(GGML_F16C ${GPT4ALL_ALLOW_NON_AVX})
     set(GGML_FMA  ${GPT4ALL_ALLOW_NON_AVX})
-    set(GGML_METAL OFF)
-    set(GGML_KOMPUTE OFF)
-    set(GGML_VULKAN OFF)
-    set(GGML_CUDA OFF)
-    set(GGML_ROCM OFF)
 
+    # All GPU backends forced OFF
+    set(GGML_METAL   OFF)
+    set(GGML_KOMPUTE OFF)
+    set(GGML_VULKAN  OFF)
+    set(GGML_CUDA    OFF)
+    set(GGML_ROCM    OFF)
+
+    # Include GGML
     include_ggml(-mainline-${BUILD_VARIANT})
 
+    # Function for preparing individual implementations
+    function(prepare_target TARGET_NAME BASE_LIB)
+        set(TARGET_NAME ${TARGET_NAME}-${BUILD_VARIANT})
+        message(STATUS "Configuring model implementation target ${TARGET_NAME}")
+        # Link to ggml/llama
+        target_link_libraries(${TARGET_NAME}
+            PRIVATE ${BASE_LIB}-${BUILD_VARIANT})
+        # Let it know about its build variant
+        target_compile_definitions(${TARGET_NAME}
+            PRIVATE GGML_BUILD_VARIANT="${BUILD_VARIANT}")
+        # Enable IPO if possible
+        # FIXME: Doesn't work with msvc reliably. See https://github.com/nomic-ai/gpt4all/issues/841
+        # set_property(TARGET ${TARGET_NAME}
+        #              PROPERTY INTERPROCEDURAL_OPTIMIZATION ${IPO_SUPPORTED})
+    endfunction()
+
+    # Add llama implementation
     add_library(llamamodel-mainline-${BUILD_VARIANT} SHARED
         src/llamamodel.cpp src/llmodel_shared.cpp)
+    gpt4all_add_warning_options(llamamodel-mainline-${BUILD_VARIANT})
     target_compile_definitions(llamamodel-mainline-${BUILD_VARIANT} PRIVATE
-        LLAMA_VERSIONS=>=3 LLAMA_DATE=999999 GGML_BUILD_VARIANT="${BUILD_VARIANT}")
+        LLAMA_VERSIONS=>=3 LLAMA_DATE=999999)
     target_include_directories(llamamodel-mainline-${BUILD_VARIANT} PRIVATE
-        src include/gpt4all-backend)
-    target_link_libraries(llamamodel-mainline-${BUILD_VARIANT} PRIVATE llama-mainline-${BUILD_VARIANT})
+        src include/gpt4all-backend
+    )
+    prepare_target(llamamodel-mainline llama-mainline)
 endforeach()
 
 add_library(llmodel
@@ -58,10 +96,19 @@ add_library(llmodel
     src/llmodel_c.cpp
     src/llmodel_shared.cpp
 )
+gpt4all_add_warning_options(llmodel)
 target_sources(llmodel PUBLIC
     FILE_SET public_headers TYPE HEADERS BASE_DIRS include
     FILES include/gpt4all-backend/llmodel.h
           include/gpt4all-backend/llmodel_c.h
           include/gpt4all-backend/sysinfo.h
 )
+target_compile_definitions(llmodel PRIVATE LIB_FILE_EXT="${CMAKE_SHARED_LIBRARY_SUFFIX}")
 target_include_directories(llmodel PRIVATE src include/gpt4all-backend)
+
+set_target_properties(llmodel PROPERTIES
+                              VERSION ${PROJECT_VERSION}
+                              SOVERSION ${PROJECT_VERSION_MAJOR})
+
+set(COMPONENT_NAME_MAIN ${PROJECT_NAME})
+set(CMAKE_INSTALL_PREFIX ${CMAKE_BINARY_DIR}/install)
