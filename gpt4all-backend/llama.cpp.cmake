@@ -50,12 +50,26 @@ function(include_ggml SUFFIX)
 
     add_library(llama${SUFFIX} SHARED ${LLAMA_SOURCES})
 
+    # Generate ggml-version.h (required by modern llama.cpp)
+    set(GGML_VERSION "1.0.0")
+    set(GGML_VERSION_MAJOR 1)
+    set(GGML_VERSION_MINOR 0)
+    set(GGML_VERSION_PATCH 0)
+    set(GGML_BUILD_COMMIT "gpt4old")
+
+    configure_file(
+        "${DIRECTORY}/ggml/src/ggml-version.h.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/ggml-version.h"
+        @ONLY
+    )
+
     target_include_directories(llama${SUFFIX} PUBLIC
         ${DIRECTORY}
         ${DIRECTORY}/include
         ${DIRECTORY}/ggml/include
         ${DIRECTORY}/ggml/src
         ${DIRECTORY}/ggml/src/ggml-cpu
+        ${CMAKE_CURRENT_BINARY_DIR}
     )
 
     target_link_libraries(llama${SUFFIX} PUBLIC Threads::Threads)
