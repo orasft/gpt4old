@@ -2,7 +2,6 @@ cmake_minimum_required(VERSION 3.14)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-# Minimal options for CPU-only
 option(LLAMA_STATIC "llama: static link libraries" OFF)
 option(LLAMA_NATIVE "llama: enable -march=native flag" OFF)
 option(GGML_LLAMAFILE "ggml: use llamafile SGEMM" ON)
@@ -15,28 +14,25 @@ find_package(Threads REQUIRED)
 function(include_ggml SUFFIX)
     message(STATUS "Configuring ggml/llama target llama${SUFFIX} (CPU-only)")
 
-    # Use the submodule sources
-    set(LLAMA_SOURCES
-        ${DIRECTORY}/src/llama.cpp
-        ${DIRECTORY}/src/llama-vocab.cpp
-        ${DIRECTORY}/src/llama-grammar.cpp
-        ${DIRECTORY}/src/llama-sampling.cpp
-        ${DIRECTORY}/src/unicode.cpp
-        ${DIRECTORY}/src/unicode-data.cpp
-        ${DIRECTORY}/ggml/src/ggml.c
-        ${DIRECTORY}/ggml/src/ggml-alloc.c
-        ${DIRECTORY}/ggml/src/ggml-backend.cpp
-        ${DIRECTORY}/ggml/src/ggml-backend-reg.cpp
-        ${DIRECTORY}/ggml/src/ggml-quants.c
-        ${DIRECTORY}/ggml/src/ggml-cpu/ggml-cpu.c
-        ${DIRECTORY}/ggml/src/ggml-cpu/ggml-cpu.cpp
-        ${DIRECTORY}/ggml/src/ggml-cpu/ggml-cpu-impl.c
-        ${DIRECTORY}/ggml/src/ggml-cpu/amx/amx.cpp
-        ${DIRECTORY}/ggml/src/ggml-cpu/amx/mmq.cpp
+    # Collect sources robustly via GLOB
+    file(GLOB_RECURSE LLAMA_SOURCES
+        "${DIRECTORY}/src/*.cpp"
+        "${DIRECTORY}/src/*.c"
+        "${DIRECTORY}/ggml/src/*.c"
+        "${DIRECTORY}/ggml/src/*.cpp"
+        "${DIRECTORY}/ggml/src/ggml-cpu/*.c"
+        "${DIRECTORY}/ggml/src/ggml-cpu/*.cpp"
     )
 
-    if (GGML_LLAMAFILE)
-        list(APPEND LLAMA_SOURCES ${DIRECTORY}/ggml/src/llamafile/sgemm.cpp)
+    # Exclude CUDA/Vulkan/etc. if any slipped in
+    list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-cuda/.*")
+    list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-vulkan/.*")
+    list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-kompute/.*")
+    list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-metal/.*")
+
+    if (NOT LLAMA_SOURCES)
+        message(WARNING "No llama.cpp sources found under ${DIRECTORY}")
+        return()
     endif()
 
     add_library(llama${SUFFIX} SHARED ${LLAMA_SOURCES})
@@ -59,7 +55,7 @@ function(include_ggml SUFFIX)
     )
 
     if (MSVC)
-        target_compile_options(llama${SUFFIX} PRIVATE /W1 /bigobj)
+        target_compile_options(llama${SUFFIX} PRIVATE /W1 /bigobj /utf-8)
         target_compile_definitions(llama${SUFFIX} PRIVATE _CRT_SECURE_NO_WARNINGS)
     else()
         target_compile_options(llama${SUFFIX} PRIVATE -Wall -Wextra -Wpedantic)
