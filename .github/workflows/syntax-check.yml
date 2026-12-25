@@ -1,0 +1,48 @@
+name: Syntax Check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  json-locales:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Validate locale JSON files
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(locales/*.json)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No locale files found, skipping"
+            exit 0
+          fi
+          for f in "${files[@]}"; do
+            python3 -m json.tool "$f" > /dev/null && echo "OK: $f" || { echo "FAIL: $f"; exit 1; }
+          done
+
+  yaml-workflows:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Validate workflow YAML files
+        shell: bash
+        run: |
+          python3 -c "import yaml" 2>/dev/null || pip install pyyaml
+          python3 - <<'EOF'
+          import glob
+          import yaml
+          files = glob.glob(".github/workflows/*.y*ml")
+          for f in files:
+              with open(f) as fh:
+                  yaml.safe_load(fh)
+              print(f"OK: {f}")
+          EOF
