@@ -14,7 +14,7 @@ find_package(Threads REQUIRED)
 function(include_ggml SUFFIX)
     message(STATUS "Configuring ggml/llama target llama${SUFFIX} (CPU-only)")
 
-    # Collect only CPU-relevant sources
+    # Collect only CPU-relevant sources (exclude model-specific implementations)
     file(GLOB_RECURSE LLAMA_SOURCES
         "${DIRECTORY}/src/*.cpp"
         "${DIRECTORY}/src/*.c"
@@ -28,7 +28,7 @@ function(include_ggml SUFFIX)
         "${DIRECTORY}/ggml/src/llamafile/*.cpp"
     )
 
-    # Explicitly exclude non-CPU backends and experimental
+    # Explicitly exclude non-CPU backends, experimental, and model implementations
     list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-cuda/.*")
     list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-vulkan/.*")
     list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-kompute/.*")
@@ -42,6 +42,7 @@ function(include_ggml SUFFIX)
     list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-musa/.*")
     list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-zdnn/.*")
     list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-webgpu/.*")
+    list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/src/models/.*")
 
     if (NOT LLAMA_SOURCES)
         message(WARNING "No llama.cpp CPU sources found under ${DIRECTORY}")
