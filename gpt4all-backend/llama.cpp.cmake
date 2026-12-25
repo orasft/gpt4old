@@ -14,24 +14,37 @@ find_package(Threads REQUIRED)
 function(include_ggml SUFFIX)
     message(STATUS "Configuring ggml/llama target llama${SUFFIX} (CPU-only)")
 
-    # Collect sources robustly via GLOB
+    # Collect only CPU-relevant sources
     file(GLOB_RECURSE LLAMA_SOURCES
         "${DIRECTORY}/src/*.cpp"
         "${DIRECTORY}/src/*.c"
-        "${DIRECTORY}/ggml/src/*.c"
-        "${DIRECTORY}/ggml/src/*.cpp"
+        "${DIRECTORY}/ggml/src/ggml.c"
+        "${DIRECTORY}/ggml/src/ggml-alloc.c"
+        "${DIRECTORY}/ggml/src/ggml-backend.cpp"
+        "${DIRECTORY}/ggml/src/ggml-backend-reg.cpp"
+        "${DIRECTORY}/ggml/src/ggml-quants.c"
         "${DIRECTORY}/ggml/src/ggml-cpu/*.c"
         "${DIRECTORY}/ggml/src/ggml-cpu/*.cpp"
+        "${DIRECTORY}/ggml/src/llamafile/*.cpp"
     )
 
-    # Exclude CUDA/Vulkan/etc. if any slipped in
+    # Explicitly exclude non-CPU backends and experimental
     list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-cuda/.*")
     list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-vulkan/.*")
     list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-kompute/.*")
     list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-metal/.*")
+    list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-hexagon/.*")
+    list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-blas/.*")
+    list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-rpc/.*")
+    list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-sycl/.*")
+    list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-opencl/.*")
+    list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-cann/.*")
+    list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-musa/.*")
+    list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-zdnn/.*")
+    list(FILTER LLAMA_SOURCES EXCLUDE REGEX ".*/ggml-webgpu/.*")
 
     if (NOT LLAMA_SOURCES)
-        message(WARNING "No llama.cpp sources found under ${DIRECTORY}")
+        message(WARNING "No llama.cpp CPU sources found under ${DIRECTORY}")
         return()
     endif()
 
@@ -52,10 +65,11 @@ function(include_ggml SUFFIX)
         GGML_SCHED_MAX_COPIES=4
         LLAMA_BUILD
         GGML_BUILD
+        GGML_USE_CPU
     )
 
     if (MSVC)
-        target_compile_options(llama${SUFFIX} PRIVATE /W1 /bigobj /utf-8)
+        target_compile_options(llama${SUFFIX} PRIVATE /W1 /bigobj /utf-8 /std:c11)
         target_compile_definitions(llama${SUFFIX} PRIVATE _CRT_SECURE_NO_WARNINGS)
     else()
         target_compile_options(llama${SUFFIX} PRIVATE -Wall -Wextra -Wpedantic)
