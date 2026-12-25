@@ -1,0 +1,7 @@
+{
+  "default": "en",
+  "available": [
+    { "code": "en", "name": "English", "nativeName": "English" },
+    { "code": "cu", "name": "Church Slavonic", "nativeName": "Словѣньскъ ѩꙁꙑкъ" }
+  ]
+}
