@@ -1,4 +1,4 @@
-name: Windows CPU Build
+name: Build gpt4old (CLI + Backend)
 
 on:
   workflow_dispatch:
@@ -9,9 +9,8 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  build-cli:
     runs-on: windows-2022
-
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -25,80 +24,59 @@ jobs:
             New-Item -ItemType Directory -Force -Path "gpt4all-backend/deps" | Out-Null
             git clone --depth 1 https://github.com/ggerganov/llama.cpp.git gpt4all-backend/deps/llama.cpp-mainline
           }
+          # Disable audio models not needed for text chat
+          $f = "gpt4all-backend/deps/llama.cpp-mainline/src/llama-model.cpp"
+          (Get-Content $f) -replace 'return new llama_model_(moshi|zonos3|pockettts|kokoro|tiny_voca|qwen3tts)\(params\);', 'return nullptr;' | Set-Content $f
 
       - name: Setup MSVC
         uses: microsoft/setup-msbuild@v2
 
-      - name: Cache CMake and build artifacts
+      - name: Cache build artifacts
         uses: actions/cache@v4
         with:
           path: |
-            gpt4all-backend/build
+            gpt4all-cli/build
             gpt4all-backend/deps/llama.cpp-mainline
-            ~/AppData/Local/ccache
-          key: ${{ runner.os }}-gpt4old-cpu-${{ hashFiles('gpt4all-backend/CMakeLists.txt', 'gpt4all-backend/llama.cpp.cmake') }}
-          restore-keys: |
-            ${{ runner.os }}-gpt4old-cpu-
+          key: ${{ runner.os }}-gpt4old-cli-${{ hashFiles('gpt4all-cli/CMakeLists.txt', 'gpt4all-cli/src/main.cpp') }}
+          restore-keys: ${{ runner.os }}-gpt4old-cli-
 
-      - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1.2
-        with:
-          max-size: 1G
-
-      - name: Configure backend (CPU only, optimized)
+      - name: Configure CLI
         shell: pwsh
         run: |
-          if (!(Test-Path gpt4all-backend/build)) { mkdir gpt4all-backend/build }
-          cd gpt4all-backend/build
-          cmake .. -G "Visual Studio 17 2022" -A x64 `
-            -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache `
-            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache `
-            -DLLMODEL_CUDA=OFF `
-            -DLLMODEL_VULKAN=OFF `
-            -DLLMODEL_KOMPUTE=OFF `
-            -DLLMODEL_ROCM=OFF `
-            -DGGML_NATIVE=ON `
-            -DGGML_AVX2=ON `
-            -DGGML_FMA=ON `
-            -DGGML_F16C=ON `
-            -DGGML_OPENMP=ON `
-            -DBUILD_SHARED_LIBS=ON `
-            -DCMAKE_WINDOWS_EXPORT_ALL_SYMBOLS=ON
+          if (!(Test-Path gpt4all-cli/build)) { mkdir gpt4all-cli/build }
+          cd gpt4all-cli/build
+          cmake .. -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release
 
-      - name: Build backend
+      - name: Build CLI
         shell: pwsh
         run: |
-          cd gpt4all-backend/build
-          cmake --build . --config Release --parallel -- /m
+          cd gpt4all-cli/build
+          cmake --build . --config Release --parallel
 
-      - name: Package portable archive
+      - name: Package CLI
         shell: pwsh
         run: |
-          $portable = "portable"
-          New-Item -ItemType Directory -Force -Path $portable | Out-Null
-          Get-ChildItem -Path gpt4all-backend/build -Recurse -Include *.dll,*.lib,*.exe | Copy-Item -Destination $portable -Force
-          Compress-Archive -Path $portable -DestinationPath gpt4old-windows-portable.zip -Force
-          Write-Host "Created gpt4old-windows-portable.zip"
+          $pkg = "gpt4old-cli-pkg"
+          New-Item -ItemType Directory -Force -Path $pkg | Out-Null
+          Copy-Item gpt4all-cli/build/Release/gpt4old-cli.exe $pkg/
+          Compress-Archive -Path $pkg -DestinationPath gpt4old-cli-windows.zip -Force
 
-      - name: Upload portable archive as artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: gpt4old-windows-portable
-          path: gpt4old-windows-portable.zip
+          name: gpt4old-cli-windows
+          path: gpt4old-cli-windows.zip
           retention-days: 14
 
-      - name: Create GitHub Release
+      - name: Create Release
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: windows-portable-${{ github.run_number }}
-          name: gpt4old Windows Portable ${{ github.run_number }}
-          body: |
-            Автоматический релиз портативной сборки gpt4old (CPU-only) для Windows.
-            Архив содержит собранные DLL/lib/exe бэкенда.
-          files: gpt4old-windows-portable.zip
+          tag_name: cli-${{ github.run_number }}
+          name: gpt4old CLI ${{ github.run_number }}
+          body: Портативная сборка gpt4old-cli (CPU-only веб-чат) для Windows.
+          files: gpt4old-cli-windows.zip
           draft: false
-          prerelease: false
+          prerelease: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
